@@ -38,7 +38,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Checkout website files (do not fetch source-code submodules)
+      - name: Checkout website files without source-code submodules
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           submodules: false
@@ -47,30 +47,46 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p _site
+          python3 - <<'PY'
+          from pathlib import Path
+          import shutil
 
-          # Root HTML tools and their same-directory image/style/script assets.
-          find . -maxdepth 1 -type f \\
-            \\( -iname '*.html' -o -iname '*.jpg' -o -iname '*.jpeg' \\
-            -o -iname '*.png' -o -iname '*.svg' -o -iname '*.webp' \\
-            -o -iname '*.ico' -o -iname '*.css' -o -iname '*.js' \\
-            -o -iname '*.xml' -o -iname '*.txt' \\
-            \\( -name 'CNAME' -o -name '.nojekyll' \\) \\
-            \\) -print0 | while IFS= read -r -d '' file; do
-              cp -p "$file" _site/
-            done
+          root = Path(".")
+          output = Path("_site")
+          output.mkdir(exist_ok=True)
 
-          # Shared website images and the new Farmer Card app only.
-          cp -a images _site/images
-          cp -a farmer-card-new _site/farmer-card-new
-          touch _site/.nojekyll
+          public_suffixes = {
+              ".html", ".jpg", ".jpeg", ".png", ".svg", ".webp",
+              ".ico", ".css", ".js", ".xml", ".txt"
+          }
+          for item in root.iterdir():
+              if item.is_file() and (
+                  item.suffix.lower() in public_suffixes
+                  or item.name in {"CNAME", ".nojekyll"}
+              ):
+                  shutil.copy2(item, output / item.name)
 
-          test -s _site/index.html
-          test -s _site/farmer-card-new/index.html
-          test -s _site/farmer-card-new/js/main.js
-          test -s _site/farmer-card-new/vendor/tesseract/tesseract.min.js
-          test -s _site/farmer-card-new/images/card-front-template.png
-          test -s _site/farmer-card-new/images/card-back-template.png
+          # The site's shared image library and the new Farmer Card app.
+          for name in ("images", "farmer-card-new"):
+              source = root / name
+              if not source.is_dir():
+                  raise SystemExit(f"Required public directory is missing: {name}")
+              shutil.copytree(source, output / name, dirs_exist_ok=True)
+
+          (output / ".nojekyll").touch()
+          required = (
+              "_site/index.html",
+              "_site/farmer-card-new/index.html",
+              "_site/farmer-card-new/js/main.js",
+              "_site/farmer-card-new/vendor/tesseract/tesseract.min.js",
+              "_site/farmer-card-new/images/card-front-template.png",
+              "_site/farmer-card-new/images/card-back-template.png",
+          )
+          missing = [path for path in required if not Path(path).is_file()]
+          if missing:
+              raise SystemExit("Missing website files: " + ", ".join(missing))
+          print(f"Staged {sum(1 for p in output.rglob('*') if p.is_file())} public files.")
+          PY
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
