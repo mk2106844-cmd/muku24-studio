@@ -3,8 +3,6 @@ name: Publish Muku24 Studio to GitHub Pages
 on:
   push:
     branches: [main]
-    paths:
-      - "farmer-card-new/**"
   workflow_dispatch:
 
 permissions:
@@ -12,7 +10,7 @@ permissions:
 
 concurrency:
   group: muku24-pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -35,44 +33,221 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
+          from datetime import datetime, timezone
+          import json
+          import os
           from pathlib import Path
           import shutil
 
-          root = Path(".")
-          output = Path("_site")
-          output.mkdir(exist_ok=True)
+          root = Path(".").resolve()
+          output = root / "_site"
 
-          public_suffixes = {
-              ".html", ".jpg", ".jpeg", ".png", ".svg", ".webp",
-              ".ico", ".css", ".js", ".xml", ".txt"
+          # Clean _site before every deployment so deleted public files disappear.
+          if output.exists():
+              shutil.rmtree(output)
+          output.mkdir(parents=True, exist_ok=True)
+
+          ROOT_ALLOWED_SUFFIXES = {
+              ".html", ".htm", ".css", ".js",
+              ".jpg", ".jpeg", ".png", ".gif", ".svg", ".webp", ".avif", ".ico",
+              ".xml", ".txt", ".webmanifest", ".woff", ".woff2",
           }
-          for item in root.iterdir():
-              if item.is_file() and (
-                  item.suffix.lower() in public_suffixes
-                  or item.name in {"CNAME", ".nojekyll"}
-              ):
-                  shutil.copy2(item, output / item.name)
+          ROOT_ALLOWED_NAMES = {"CNAME", ".nojekyll", "manifest.json"}
 
-          # The site's shared image library and the new Farmer Card app.
-          for name in ("images", "farmer-card-new"):
-              source = root / name
-              if not source.is_dir():
-                  raise SystemExit(f"Required public directory is missing: {name}")
-              shutil.copytree(source, output / name, dirs_exist_ok=True)
+          EXPLICIT_PUBLIC_DIRS = (
+              "images",
+              "farmer-card-new",
+              "public-tools",
+              "assets",
+              "css",
+              "js",
+              "fonts",
+              "media",
+          )
+          NON_PUBLIC_DIRS = {
+              "bridge", "docs", "examples", "experiments", "licenses",
+              "native", "patches", "scripts", "src", "tests", "third_party",
+              "website", "node_modules", "dist", "build", "coverage",
+              "_site", "tmp", "__pycache__", "venv",
+          }
+
+          DIR_ALLOWED_SUFFIXES = {
+              ".html", ".htm", ".css", ".js", ".mjs", ".json", ".webmanifest",
+              ".jpg", ".jpeg", ".png", ".gif", ".svg", ".webp", ".avif", ".ico",
+              ".woff", ".woff2", ".ttf", ".eot", ".otf",
+              ".wasm", ".gz", ".map", ".pdf", ".txt", ".xml",
+              ".mp3", ".wav", ".ogg", ".mp4", ".webm",
+          }
+          BLOCKED_DIR_NAMES = {
+              "node_modules", "__pycache__", "dist", "build", "coverage", "venv",
+          }
+          BLOCKED_FILE_NAMES = {
+              "package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml",
+              "tsconfig.json", "server.json", "composer.json",
+              "thumbs.db", "desktop.ini",
+          }
+          BLOCKED_SUFFIXES = {
+              ".py", ".pyc", ".pyo", ".ts", ".tsx", ".jsx",
+              ".sh", ".bash", ".zsh", ".ps1",
+              ".pem", ".key", ".p12", ".pfx", ".crt",
+              ".sqlite", ".sqlite3", ".db", ".bak", ".log",
+          }
+
+          def is_safe_public_dir_file(path: Path) -> bool:
+              name = path.name
+              lower_name = name.lower()
+              if name.startswith(".") or lower_name.startswith(".env"):
+                  return False
+              if lower_name in BLOCKED_FILE_NAMES:
+                  return False
+              suffix = path.suffix.lower()
+              if suffix in BLOCKED_SUFFIXES:
+                  return False
+              return suffix in DIR_ALLOWED_SUFFIXES
+
+          staged_files = 0
+
+          for item in sorted(root.iterdir(), key=lambda p: p.name):
+              if item.is_symlink() or not item.is_file():
+                  continue
+              name = item.name
+              if name in ROOT_ALLOWED_NAMES:
+                  shutil.copy2(item, output / name)
+                  staged_files += 1
+                  continue
+              if name.startswith(".") or name.lower().startswith(".env"):
+                  continue
+              if item.suffix.lower() in ROOT_ALLOWED_SUFFIXES:
+                  shutil.copy2(item, output / name)
+                  staged_files += 1
+
+          public_dirs = []
+          seen_dirs = set()
+          for dir_name in EXPLICIT_PUBLIC_DIRS:
+              candidate = root / dir_name
+              if candidate.is_dir() and not candidate.is_symlink():
+                  public_dirs.append(candidate)
+                  seen_dirs.add(dir_name)
+
+          # Also auto-include newly created top-level static tool folders (with index.html)
+          # that are not hidden and not in the private/engine blocklist.
+          for item in sorted(root.iterdir(), key=lambda p: p.name):
+              if item.is_symlink() or not item.is_dir():
+                  continue
+              name = item.name
+              if name in seen_dirs or name.startswith(".") or name.lower() in NON_PUBLIC_DIRS:
+                  continue
+              if (item / "index.html").is_file():
+                  public_dirs.append(item)
+                  seen_dirs.add(name)
+
+          for source_dir in public_dirs:
+              for current_root, dir_names, file_names in os.walk(source_dir, followlinks=False):
+                  dir_names[:] = sorted(
+                      d for d in dir_names
+                      if not d.startswith(".") and d.lower() not in BLOCKED_DIR_NAMES
+                  )
+                  current_path = Path(current_root)
+                  for file_name in sorted(file_names):
+                      src_file = current_path / file_name
+                      if src_file.is_symlink() or not src_file.is_file():
+                          continue
+                      if not is_safe_public_dir_file(src_file):
+                          continue
+                      rel_path = src_file.relative_to(root)
+                      dest_file = output / rel_path
+                      dest_file.parent.mkdir(parents=True, exist_ok=True)
+                      shutil.copy2(src_file, dest_file)
+                      staged_files += 1
 
           (output / ".nojekyll").touch()
-          required = (
-              "_site/index.html",
-              "_site/farmer-card-new/index.html",
-              "_site/farmer-card-new/js/main.js",
-              "_site/farmer-card-new/vendor/tesseract/tesseract.min.js",
-              "_site/farmer-card-new/images/card-front-template.png",
-              "_site/farmer-card-new/images/card-back-template.png",
+          (output / "deployment.json").write_text(
+              json.dumps(
+                  {
+                      "commit": os.environ["GITHUB_SHA"],
+                      "deployed_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                      "staged_files": staged_files,
+                  },
+                  indent=2,
+              ) + "\n",
+              encoding="utf-8",
           )
-          missing = [path for path in required if not Path(path).is_file()]
-          if missing:
-              raise SystemExit("Missing website files: " + ", ".join(missing))
-          print(f"Staged {sum(1 for p in output.rglob('*') if p.is_file())} public files.")
+          print(f"Staged {staged_files} public files across {len(public_dirs)} public directories: {[d.name for d in public_dirs]}")
+          PY
+
+      - name: Validate staged website build
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          import sys
+
+          site = Path("_site").resolve()
+
+          # 1. Verify required entrypoints
+          for required in ("index.html", "csc.html", ".nojekyll", "deployment.json"):
+              target = site / required
+              if not target.is_file() or (required.endswith(".html") and target.stat().st_size == 0):
+                  sys.exit(f"Missing or empty required website file: {required}")
+
+          # 2. Verify no private/engine/secret files leaked into _site
+          forbidden_top = {
+              "package.json", "package-lock.json", "server.py", "server.json",
+              "src", "website", "scripts", "docs", "tests", "bridge", ".git", ".github",
+          }
+          for entry in site.iterdir():
+              if entry.name in forbidden_top:
+                  sys.exit(f"Forbidden non-public path staged: {entry.name}")
+
+          blocked_suffixes = {".py", ".ts", ".sh", ".pem", ".key", ".sqlite", ".db"}
+          for file_path in site.rglob("*"):
+              if not file_path.is_file():
+                  continue
+              name = file_path.name.lower()
+              if name != ".nojekyll" and (name.startswith(".") or name.startswith(".env")):
+                  sys.exit(f"Hidden/env file staged: {file_path.relative_to(site)}")
+              if file_path.suffix.lower() in blocked_suffixes:
+                  sys.exit(f"Blocked file extension staged: {file_path.relative_to(site)}")
+
+          # 3. Validate local relative HTML links & assets inside _site
+          class LinkChecker(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.refs = []
+              def handle_starttag(self, tag, attrs):
+                  t = tag.lower()
+                  if t not in ("a", "img", "script", "link", "source", "iframe"):
+                      return
+                  attr_name = "href" if t in ("a", "link") else "src"
+                  for k, v in attrs:
+                      if k.lower() == attr_name and v is not None:
+                          self.refs.append((t, v.strip()))
+
+          broken = []
+          for html_file in sorted(site.rglob("*.html")):
+              parser = LinkChecker()
+              parser.feed(html_file.read_text(encoding="utf-8", errors="ignore"))
+              for tag, val in parser.refs:
+                  if not val or val.startswith(("http://", "https://", "data:", "mailto:", "tel:", "javascript:", "#")):
+                      continue
+                  clean = val.split("?")[0].split("#")[0]
+                  if not clean:
+                      continue
+                  if clean.startswith("/"):
+                      broken.append((str(html_file.relative_to(site)), f"root-relative path breaks subpath hosting: {val}"))
+                      continue
+                  target = (html_file.parent / clean).resolve()
+                  if not (target.is_file() or target.is_dir()):
+                      broken.append((str(html_file.relative_to(site)), f"missing target: {val}"))
+
+          if broken:
+              for src, msg in broken[:25]:
+                  print(f"::error::{src}: {msg}")
+              sys.exit(f"Website validation failed with {len(broken)} broken local link(s)/asset(s).")
+
+          print(f"Validated {sum(1 for _ in site.rglob('*.html'))} HTML files in _site with 0 broken local links.")
           PY
 
       - name: Configure GitHub Pages
