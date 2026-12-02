@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Agri Card — मेरा किसान कार्ड (Farmer ID Card Generator). Fill in farmer details, preview Front &amp; Back Farmer ID Card with live QR code, and download or print.">
+  <title>Agri Card — मेरा किसान कार्ड | Farmer ID Card Generator</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/qrcode.js" defer></script>
+  <script src="js/card-exporter.js" defer></script>
+  <script src="vendor/tesseract/tesseract.min.js" defer></script>
+  <script src="js/pdf-reader.js" defer></script>
+  <script src="js/ocr-reader.js" defer></script>
+  <script src="js/main.js" defer></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="header-brand">
+        <div class="agri-logo agri-logo-header" aria-hidden="true">
+          <span class="logo-agri">Agri</span>
+          <svg class="logo-emblem" viewBox="0 0 40 44" width="32" height="36" aria-hidden="true">
+            <defs>
+              <linearGradient id="hdrLeafGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#65c928"/>
+                <stop offset="100%" stop-color="#157a28"/>
+              </linearGradient>
+            </defs>
+            <path d="M22 4c-8 4-11 11-8 17 2 4 6 6 6 10 0 4-3 7-7 9 8-1 13-6 13-13 0-5-4-7-5-11-1-4 1-8 5-12z" fill="url(#hdrLeafGrad)"/>
+            <path d="M12 13c-3 2-5 5-4 9 2-2 5-3 7-3-1-2-2-4-3-6z" fill="#84cc16"/>
+            <path d="M27 23c4 1 7 4 7 8-3-1-6-1-8 0 1-3 1-5 1-8z" fill="#22a83c"/>
+            <circle cx="15" cy="7" r="2.2" fill="#38bdf8"/>
+            <circle cx="29" cy="14" r="1.8" fill="#84cc16"/>
+          </svg>
+          <span class="logo-card">Card</span>
+        </div>
+        <div class="header-titles">
+          <h1>Agri Card &mdash; मेरा किसान कार्ड</h1>
+          <p class="header-subtitle">
+            अपना विवरण भरें और तुरंत Front &amp; Back Farmer ID Card (QR Code सहित) बनाएं, डाउनलोड करें या प्रिंट करें।
+            <span class="subtitle-en">Fill in your details to generate, preview, download, or print your Front &amp; Back Farmer ID Card.</span>
+          </p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-layout">
+    <!-- LEFT PANEL: Farmer Details Form -->
+    <section class="form-panel" aria-label="Farmer Details Form">
+      <div class="panel-header">
+        <h2>किसान विवरण भरें <span class="panel-header-en">/ Farmer Details</span></h2>
+        <p class="panel-hint">AgriStack Farmer Registration PDF upload karein ya manually details bharein.</p>
+      </div>
+
+      <!-- PDF Upload Auto-Fill Box -->
+      <div id="pdf-dropzone" class="pdf-upload-box" aria-label="Upload Farmer Registration PDF">
+        <div class="pdf-upload-top">
+          <div class="pdf-upload-text">
+            <h3>&#128196; Farmer Registration PDF Upload Karein</h3>
+            <p>PDF upload karte hi photo aur saari jankari automatic card mein bhar jayegi.</p>
+          </div>
+          <label for="input-pdf-upload" class="btn btn-accent btn-sm pdf-upload-btn">Choose PDF</label>
+          <input id="input-pdf-upload" type="file" accept="application/pdf,.pdf">
+        </div>
+        <div id="pdf-upload-status" class="pdf-upload-status" aria-live="polite"></div>
+      </div>
+
+      <form id="farmer-form" novalidate>
+        <!-- Photo Upload -->
+        <div class="form-group form-group-photo">
+          <label for="input-photo">Farmer Photo <span class="label-hi">(किसान की फोटो)</span></label>
+          <div class="photo-upload-row">
+            <div class="photo-preview-thumb-wrap">
+              <img id="photo-upload-preview" src="" alt="Farmer Photo Preview" hidden>
+              <span class="photo-thumb-placeholder" aria-hidden="true">
+                <svg viewBox="0 0 48 48" width="36" height="36">
+                  <circle cx="24" cy="18" r="9" fill="#94a3b8"/>
+                  <path d="M8 42c0-8.8 7.2-14 16-14s16 5.2 16 14" fill="#94a3b8"/>
+                </svg>
+              </span>
+            </div>
+            <div class="photo-upload-controls">
+              <input id="input-photo" name="photo" type="file" accept="image/*">
+              <div class="photo-btn-row">
+                <label for="input-photo" class="btn btn-secondary btn-sm">Upload Photo</label>
+                <button id="btn-clear-photo" type="button" class="btn btn-ghost btn-sm">Clear Photo</button>
+              </div>
+              <small class="field-hint">Passport-size portrait photo (JPG / PNG)</small>
+            </div>
+          </div>
+          <span class="field-error" aria-live="polite"></span>
+        </div>
+
+        <!-- Farmer Name -->
+        <div class="form-group">
+          <label for="input-name">Farmer Name <span class="label-hi">(किसान का नाम)</span> <span class="req">*</span></label>
+          <input id="input-name" name="name" type="text" required placeholder="e.g. Lalchan Sk" autocomplete="name">
+          <span class="field-error" aria-live="polite"></span>
+        </div>
+
+        <!-- Father's Name -->
+        <div class="form-group">
+          <label for="input-father">Father's Name <span class="label-hi">(पिता का नाम)</span> <span class="req">*</span></label>
+          <input id="input-father" name="father" type="text" required placeholder="e.g. Samsul Hoque">
+          <span class="field-error" aria-live="polite"></span>
+        </div>
+
+        <!-- DOB & Gender -->
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="input-dob">Date of Birth <span class="label-hi">(जन्म तिथि)</span> <span class="req">*</span></label>
+            <input id="input-dob" name="dob" type="date" required>
+            <span class="field-error" aria-live="polite"></span>
+          </div>
+
+          <div class="form-group">
+            <label for="input-gender">Gender <span class="label-hi">(लिंग)</span> <span class="req">*</span></label>
+            <select id="input-gender" name="gender" required>
+              <option value="">Select / चुनें</option>
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+              <option value="Other">Other</option>
+            </select>
+            <span class="field-error" aria-live="polite"></span>
+          </div>
+        </div>
+
+        <!-- Mobile & Aadhaar -->
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="input-mobile">Mobile Number <span class="label-hi">(मोबाईल)</span> <span class="req">*</span></label>
+            <input id="input-mobile" name="mobile" type="tel" maxlength="10" inputmode="numeric" required placeholder="e.g. 8011550828">
+            <span class="field-error" aria-live="polite"></span>
+          </div>
+
+          <div class="form-group">
+            <label for="input-aadhaar">Aadhaar Number <span class="label-hi">(आधार - Optional)</span></label>
+            <input id="input-aadhaar" name="aadhaar" type="text" maxlength="14" inputmode="numeric" placeholder="Optional (e.g. 684840555160)">
+            <span class="field-error" aria-live="polite"></span>
+          </div>
+        </div>
+
+        <!-- Farmer ID -->
+        <div class="form-group">
+          <label for="input-farmer-id">Farmer ID <span class="label-hi">(किसान आईडी)</span> <span class="req">*</span></label>
+          <div class="input-with-btn">
+            <input id="input-farmer-id" name="farmerId" type="text" maxlength="15" required placeholder="e.g. 28834190439">
+            <button id="btn-generate-id" type="button" class="btn btn-secondary btn-sm">Auto Generate</button>
+          </div>
+          <span class="field-error" aria-live="polite"></span>
+        </div>
+
+        <!-- Address (Back Side) -->
+        <div class="form-group">
+          <label for="input-address">Address <span class="label-hi">(पता - Back Side)</span> <span class="req">*</span></label>
+          <input id="input-address" name="address" type="text" required placeholder="e.g. Saldhowa, Lakhipur, Goalpara - 783132">
+          <span class="field-error" aria-live="polite"></span>
+        </div>
+
+        <!-- Land Details (Back Side Table) -->
+        <div class="form-group form-group-land">
+          <div class="land-header-row">
+            <label>Land Details <span class="label-hi">(भूमि विवरण - Back Side Table)</span> <span class="req">*</span></label>
+            <button id="btn-add-land" type="button" class="btn btn-secondary btn-xs">+ Add Land Row</button>
+          </div>
+          <div id="land-rows-container" class="land-rows-container">
+            <div class="land-row-item">
+              <input type="text" class="land-state" placeholder="State" aria-label="State">
+              <input type="text" class="land-subdist" placeholder="Sub Dist" aria-label="Sub District">
+              <input type="text" class="land-village" placeholder="Village" aria-label="Village">
+              <input type="text" class="land-survey" placeholder="Survey No" aria-label="Survey No">
+              <input type="text" class="land-ss" placeholder="S/S" aria-label="S/S">
+              <input type="text" class="land-area" placeholder="Area" aria-label="Area">
+              <button type="button" class="btn-remove-land" title="Remove row" aria-label="Remove land row">&times;</button>
+            </div>
+          </div>
+          <span class="field-error" aria-live="polite"></span>
+        </div>
+
+        <!-- Form Action Buttons -->
+        <div class="form-actions">
+          <button id="btn-submit-card" type="submit" class="btn btn-primary">Generate Farmer ID Card</button>
+          <div class="form-actions-secondary">
+            <button id="btn-load-sample" type="button" class="btn btn-secondary">Load Sample Card</button>
+            <button id="btn-reset-form" type="button" class="btn btn-ghost">Reset</button>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <!-- RIGHT PANEL: Live Card Preview & Export Studio -->
+    <section class="preview-panel" aria-label="Live Farmer ID Card Preview">
+      <div class="preview-toolbar">
+        <div class="view-tabs" role="tablist" aria-label="Card side view">
+          <button type="button" class="view-tab active" data-view="both" role="tab" aria-selected="true">Both Sides</button>
+          <button type="button" class="view-tab" data-view="front" role="tab" aria-selected="false">Front Side</button>
+          <button type="button" class="view-tab" data-view="back" role="tab" aria-selected="false">Back Side</button>
+        </div>
+        <span class="preview-badge">Live CR80 Preview</span>
+      </div>
+
+      <div id="cards-stage" class="cards-stage" data-view="both">
+        <!-- 1) FRONT CARD (Exact Template Background + Dynamic Form Overlays) -->
+        <article id="card-front" class="id-card id-card-front" aria-label="Farmer ID Card Front">
+          <div class="id-card-template-wrap">
+            <img class="card-template-bg" src="images/card-front-template.png" alt="Agri Card Front Template" draggable="false">
+
+            <!-- Photo Slot -->
+            <div class="tpl-photo-slot">
+              <img id="card-photo-img" src="images/sample-farmer.jpg" alt="Farmer Photo">
+              <div id="card-photo-placeholder" class="card-photo-placeholder" aria-hidden="true">
+                <svg viewBox="0 0 80 96" width="64" height="76">
+                  <rect width="80" height="96" fill="#e2e8f0"/>
+                  <circle cx="40" cy="34" r="16" fill="#94a3b8"/>
+                  <path d="M12 88c0-16 12.5-26 28-26s28 10 28 26" fill="#64748b"/>
+                </svg>
+              </div>
+            </div>
+
+            <!-- Farmer Name -->
+            <h2 id="card-name" class="tpl-farmer-name">Lalchan Sk</h2>
+
+            <!-- 5 Dynamic Detail Values aligned to template labels -->
+            <div id="card-father" class="tpl-field-value tpl-row-1">Samsul Hoque</div>
+            <div id="card-dob" class="tpl-field-value tpl-row-2">29/09/1991</div>
+            <div id="card-gender" class="tpl-field-value tpl-row-3">Male</div>
+            <div id="card-mobile" class="tpl-field-value tpl-row-4">8011550828</div>
+            <div id="card-aadhaar" class="tpl-field-value tpl-row-5">684840555160</div>
+
+            <!-- QR Code Slot -->
+            <div class="tpl-qr-slot">
+              <canvas id="card-qr-canvas" width="240" height="240" aria-label="Farmer QR Code"></canvas>
+            </div>
+
+            <!-- Farmer ID Pill Text Slot -->
+            <div class="tpl-farmer-id-slot">
+              <span class="farmer-id-label">FARMER ID -<span id="card-farmer-id">28834190439</span></span>
+            </div>
+          </div>
+        </article>
+
+        <!-- 2) BACK CARD (Exact Template Background + Dynamic Address & Land Table) -->
+        <article id="card-back" class="id-card id-card-back" aria-label="Farmer ID Card Back">
+          <div class="id-card-template-wrap">
+            <img class="card-template-bg" src="images/card-back-template.png" alt="Agri Card Back Template" draggable="false">
+
+            <!-- Address Value Slot -->
+            <p id="card-address" class="tpl-back-address">Saldhowa, Lakhipur, Goalpara - 783132</p>
+
+            <!-- Land Details Dynamic Rows aligned directly beneath template green header -->
+            <div class="tpl-land-table-wrap">
+              <table class="land-table tpl-land-table" aria-label="Farmer Land Details">
+                <tbody id="card-land-tbody">
+                  <tr>
+                    <td>ASSAM</td>
+                    <td>LAKHIPUR</td>
+                    <td>SALDHOWA</td>
+                    <td>363</td>
+                    <td>*</td>
+                    <td>0.016725</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <!-- Export / Print Toolbar -->
+      <div class="export-toolbar" aria-label="Download and Print Controls">
+        <button id="btn-download-front" type="button" class="btn btn-primary btn-sm">Download Front (PNG)</button>
+        <button id="btn-download-back" type="button" class="btn btn-primary btn-sm">Download Back (PNG)</button>
+        <button id="btn-download-both" type="button" class="btn btn-accent btn-sm">Download Both (PNG)</button>
+        <button id="btn-print-cards" type="button" class="btn btn-secondary btn-sm">Print Cards</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Toast Notification -->
+  <div id="app-toast" class="app-toast" role="status" aria-live="polite" hidden>
+    <span id="app-toast-msg"></span>
+  </div>
+</body>
+</html>
